@@ -41,6 +41,22 @@ describe('formatting', () => {
     expect(formatNumber(null)).toBe('–')
   })
 
+  it.each([
+    [-0.3, 0, '0'],
+    [-0.49, 0, '0'],
+    [-0.5, 0, '-1'],
+    [-0, 0, '0'],
+    [0.4, 0, '0'],
+    [-0.04, 1, '0.0'],
+    [-0.06, 1, '-0.1'],
+    [-3.2, 0, '-3'],
+    [16, 0, '16'],
+    [null, 0, '–'],
+    [undefined, 0, '–'],
+  ])('formatNumber(%s, %s) → %s without a minus on zero', (value, digits, text) => {
+    expect(formatNumber(value, digits)).toBe(text)
+  })
+
   it('does not repeat a region that equals the place name', () => {
     expect(placeLabel({ name: 'Prague', region: 'Prague', country: 'Czechia' })).toBe(
       'Prague, Czechia',

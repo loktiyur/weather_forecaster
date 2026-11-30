@@ -47,5 +47,32 @@
     "network": "Cannot reach the server. Check your connection and try again.",
     "unknown": "Something went wrong. Please try again.",
     "retry": "Try again"
+  },
+  "auth": {
+    "login": "Log in",
+    "logout": "Log out",
+    "register": "Create account",
+    "account": "Account",
+    "menuFor": "Account menu: {email}",
+    "email": "Email",
+    "password": "Password",
+    "loginTitle": "Log in",
+    "registerTitle": "Create an account",
+    "passwordRules": "At least 8 characters; spaces at the start and end do not count.",
+    "noAccount": "No account yet?",
+    "haveAccount": "Already have an account?",
+    "submitting": "Please wait…",
+    "accountTitle": "Your account",
+    "signedInAs": "Logged in as {email}",
+    "memberSince": "Member since {date}",
+    "preferences": "Preferences",
+    "preferencesHint": "Saved to your account: they apply on every device where you log in.",
+    "errors": {
+      "wrongCredentials": "Wrong email or password.",
+      "emailTaken": "An account with this email already exists.",
+      "invalidEmail": "Enter a valid email address.",
+      "passwordTooShort": "The password needs at least 8 characters, not counting spaces at the start and end.",
+      "passwordRequired": "Enter your password."
+    }
   }
 }

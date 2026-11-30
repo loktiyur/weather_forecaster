@@ -47,5 +47,32 @@
     "network": "Nelze se spojit se serverem. Zkontrolujte připojení a zkuste to znovu.",
     "unknown": "Něco se pokazilo. Zkuste to prosím znovu.",
     "retry": "Zkusit znovu"
+  },
+  "auth": {
+    "login": "Přihlásit se",
+    "logout": "Odhlásit se",
+    "register": "Vytvořit účet",
+    "account": "Účet",
+    "menuFor": "Nabídka účtu: {email}",
+    "email": "E-mail",
+    "password": "Heslo",
+    "loginTitle": "Přihlášení",
+    "registerTitle": "Vytvoření účtu",
+    "passwordRules": "Alespoň 8 znaků; mezery na začátku a na konci se nepočítají.",
+    "noAccount": "Ještě nemáte účet?",
+    "haveAccount": "Už máte účet?",
+    "submitting": "Čekejte prosím…",
+    "accountTitle": "Váš účet",
+    "signedInAs": "Přihlášený účet: {email}",
+    "memberSince": "Účet založen {date}",
+    "preferences": "Předvolby",
+    "preferencesHint": "Ukládají se k vašemu účtu a platí na každém zařízení, kde se přihlásíte.",
+    "errors": {
+      "wrongCredentials": "Nesprávný e-mail nebo heslo.",
+      "emailTaken": "Účet s tímto e-mailem už existuje.",
+      "invalidEmail": "Zadejte platnou e-mailovou adresu.",
+      "passwordTooShort": "Heslo musí mít alespoň 8 znaků, mezery na začátku a na konci se nepočítají.",
+      "passwordRequired": "Zadejte heslo."
+    }
   }
 }

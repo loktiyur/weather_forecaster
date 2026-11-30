@@ -1,7 +1,13 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 
 import { useUnits } from '@/shared/composables/useUnits'
+
+// A new Pinia is a new app: the store reads localStorage again.
+const newApp = () => setActivePinia(createPinia())
+
+beforeEach(newApp)
 
 afterEach(() => {
   localStorage.clear()
@@ -16,8 +22,18 @@ describe('useUnits', () => {
     const units = useUnits()
     units.value = 'imperial'
     await nextTick()
+    newApp() // a reload
 
     expect(useUnits().value).toBe('imperial')
+  })
+
+  it('is one value for the whole app', () => {
+    const onSearchPage = useUnits()
+    const onAccountPage = useUnits()
+
+    onAccountPage.value = 'imperial'
+
+    expect(onSearchPage.value).toBe('imperial')
   })
 
   it('ignores unknown stored values', () => {

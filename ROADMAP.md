@@ -279,10 +279,10 @@ Branch: `phase-9.2-preferences-backend` · PR title `feat: …` (minor release)
 ### 9.3 — Auth frontend
 Branch: `phase-9.3-auth-frontend` · PR title `feat: …` (minor release)
 
-- [ ] `features/auth/`: register / login / logout, user menu, preferences page
-- [ ] `GET /me` on start into a Pinia user store; `meta.requiresAuth` routes with a guard redirecting guests to `/login?next=…`; any `401` clears the store and redirects the same way
-- [ ] Preferences from `localStorage` for guests; after login the saved ones from `/me` take over, changes go to `PATCH /me/preferences`
-- [ ] Texts in all four languages; Vitest tests for the pages, the store, the guard and the `401` handling
+- [x] `features/auth/`: register / login / logout (one form for both), user menu in the header (an avatar with a menu: email, Account, Log out), account page (`/account`: email, member since, units and language, log out)
+- [x] `GET /me` on start into a Pinia user store (`features/auth/store.ts`); `meta.requiresAuth` routes with a guard redirecting guests to `/login?next=…` (`next` only as an in-app path), `meta.guestOnly` for the login and register pages; any `401` clears the store, and on a page that needs a login redirects the same way
+- [x] Preferences from `localStorage` for guests; after login the saved ones from `/me` take over (a choice the account never made is taken from the browser and saved), changes go to `PATCH /me/preferences`; units are one shared value for the whole app (a Pinia store)
+- [x] Texts in all four languages; Vitest tests for the pages, the store, the guard, the `401` handling and the preference sync
 - [ ] Small API changes the UI turns out to need are part of this PR
 
 **CI additions:** none beyond new tests
