@@ -1,4 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, type Router } from 'vue-router'
 
@@ -26,6 +27,7 @@ vi.mock('@/shared/api/client', async (importOriginal) => {
     getCurrentWeather: vi.fn(),
     getForecast: vi.fn(),
     searchLocations: vi.fn(),
+    getMe: vi.fn().mockResolvedValue(null), // a guest: the header asks once on start
   }
 })
 
@@ -36,9 +38,10 @@ const searchLocations = vi.mocked(api.searchLocations)
 let router: Router
 
 async function mountAt(url: string) {
-  router = createAppRouter(createMemoryHistory())
+  const pinia = createPinia()
+  router = createAppRouter(pinia, createMemoryHistory())
   await router.push(url)
-  const wrapper = mount(App, { global: { plugins: [router, createAppI18n('en')] } })
+  const wrapper = mount(App, { global: { plugins: [pinia, router, createAppI18n('en')] } })
   await flushPromises()
   return wrapper
 }

@@ -1,3 +1,4 @@
+import { defineStore, storeToRefs } from 'pinia'
 import { ref, watch, type Ref } from 'vue'
 
 import type { Units } from '@/shared/api/client'
@@ -14,8 +15,9 @@ function readStoredUnits(): Units {
   }
 }
 
-/** Metric / imperial choice, remembered in this browser. */
-export function useUnits(): Ref<Units> {
+// A store, so every page and the account sync share one value (a plain `ref` per call would
+// not), and each app (and each test) starts with its own.
+const useUnitsStore = defineStore('units', () => {
   const units = ref<Units>(readStoredUnits())
   watch(units, (value) => {
     try {
@@ -24,5 +26,10 @@ export function useUnits(): Ref<Units> {
       // Not being able to remember the choice is not an error worth showing.
     }
   })
-  return units
+  return { units }
+})
+
+/** Metric / imperial choice, shared by the whole app and remembered in this browser. */
+export function useUnits(): Ref<Units> {
+  return storeToRefs(useUnitsStore()).units
 }

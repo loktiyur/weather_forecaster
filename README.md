@@ -149,6 +149,12 @@ origin and no CORS setup is needed (another backend: `API_PROXY_TARGET=http://lo
 | Units | °C / °F toggle, remembered in the browser |
 | Languages | English, Українська, Čeština, Русский in the header (🌐); remembered in the browser, the browser's language is the first default. Place names, weather descriptions and dates follow the language, and a city can be typed in any of these alphabets (`Київ` works with an English interface) |
 | Errors | each backend error code has its own message; temporary problems offer "Try again" |
+| Account | "Log in" in the header opens `/login` (and `/register` to create an account); afterwards the header shows an avatar with a menu (email, Account, Log out), and the app returns to the page you came from. `/account` (email, member since, units and language) needs a login: guests are sent to `/login?next=/account` |
+| Settings on every device | logged in, units and language are saved to the account: logging in on another device applies them there. Choices made before logging in that the account does not have yet are saved to it; logging out keeps the last values in the browser |
+
+Logging in in the browser needs the login cookie to be accepted on `http://localhost:5173`.
+Chrome and Firefox accept it; **Safari drops `Secure` cookies on plain HTTP**, so for Safari set
+`COOKIE_SECURE=false` in `.env` and restart the API.
 
 ### The API contract
 

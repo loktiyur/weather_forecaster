@@ -3,6 +3,7 @@ import type {
   DailyForecastDay,
   ForecastResponse,
   Location,
+  User,
 } from '@/shared/api/client'
 
 export const PRAGUE: Location = {
@@ -110,4 +111,11 @@ export function forecast(location: Location = PRAGUE, days = 3): ForecastRespons
     units: { temperature: '°C', wind_speed: 'km/h' },
     cached: false,
   }
+}
+
+export const ANNA: User = {
+  id: '5d368ff1-de18-46e9-883d-78f17abc1c55',
+  email: 'anna@example.com',
+  created_at: '2026-11-23T11:55:38Z',
+  preferences: { units: null, language: null },
 }

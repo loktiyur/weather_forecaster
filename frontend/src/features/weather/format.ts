@@ -27,7 +27,10 @@ export function formatDay(isoDate: string, locale = 'en-GB'): string {
 }
 
 export function formatNumber(value: number | null | undefined, digits = 0): string {
-  return value === null || value === undefined ? '–' : value.toFixed(digits)
+  if (value === null || value === undefined) return '–'
+  const text = value.toFixed(digits)
+  // toFixed keeps the sign of small negatives (JavaScript's signed zero): (-0.3).toFixed(0) is "-0".
+  return Number(text) === 0 ? text.replace(/^-/, '') : text
 }
 
 /** "Prague, Prague, Czechia" → "Prague, Czechia" when the region repeats the name. */

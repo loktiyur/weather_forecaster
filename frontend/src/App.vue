@@ -2,9 +2,13 @@
 import { I18nT, useI18n } from 'vue-i18n'
 import { RouterView } from 'vue-router'
 
+import UserMenu from '@/features/auth/components/UserMenu.vue'
+import { usePreferenceSync } from '@/features/auth/preferences'
 import LanguageSelect from '@/shared/components/LanguageSelect.vue'
 
 const { t } = useI18n()
+// Units and language follow the account while logged in (and stay in the browser for guests).
+usePreferenceSync()
 </script>
 
 <template>
@@ -13,7 +17,10 @@ const { t } = useI18n()
       <span aria-hidden="true">🌤️</span>
       {{ t('app.title') }}
     </a>
-    <LanguageSelect />
+    <div class="header-tools">
+      <LanguageSelect />
+      <UserMenu />
+    </div>
   </header>
 
   <main class="app-main">
@@ -44,6 +51,16 @@ const { t } = useI18n()
   justify-content: space-between;
   gap: 8px 16px;
   padding: 20px 0 12px;
+}
+
+.header-tools {
+  /* Stays on the right, also when it wraps under the title on narrow screens, so the
+     account menu (aligned to the avatar's right edge) always opens inside the screen. */
+  margin-left: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
 }
 
 .brand {
