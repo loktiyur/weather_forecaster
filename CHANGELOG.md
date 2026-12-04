@@ -4,6 +4,13 @@ All notable changes to this project. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.9.1](https://github.com/loktiyur/weather_forecaster/compare/v1.9.0...v1.9.1) (2026-12-04)
+
+
+### Features
+
+* Added statistics API[phase 10.2] ([#33](https://github.com/loktiyur/weather_forecaster/issues/33)) ([f9526b8](https://github.com/loktiyur/weather_forecaster/commit/f9526b8b390edfea06fa05e0f7c2efb148d500d0))
+
 ## [1.9.0](https://github.com/loktiyur/weather_forecaster/compare/v1.8.0...v1.9.0) (2026-12-04)
 
 
