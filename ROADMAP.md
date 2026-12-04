@@ -307,11 +307,11 @@ Branch: `phase-10.1-stats-recording` · PR title `feat: …` (minor release)
 ### 10.2 — Statistics API
 Branch: `phase-10.2-stats-api` · PR title `feat: …` (minor release)
 
-- [ ] `GET /api/v1/stats/popular?days=7&country=CZ&lang=uk&limit=10`: the most searched places of the last `days` **complete UTC days** (today not included), anonymous counts only; a place is listed after at least 3 searches. The window moves only at midnight UTC, so the answer is the same all day: cached in Redis until midnight (the date is in the key) and sent with the same `Cache-Control` expiry. No scheduled job: a flushed cache recomputes the same list
-- [ ] `GET /api/v1/me/stats?days=30&tz=Europe/Prague`: my top places, searches per day (in my time zone, days without searches as 0), my recent searches that found nothing; live, not cached
-- [ ] `days` at most 90 (the retention); names in `lang` from `weather.location_names` (a read-only join, documented as the one exception to "only your own tables")
-- [ ] Index `(user_id, created_at)` for my statistics; SQL with `GROUP BY`, `date_trunc`, `generate_series`, window functions (`rank()`)
-- [ ] Smoke test checks `/stats/popular`
+- [x] `GET /api/v1/stats/popular?days=7&country=CZ&lang=uk&limit=10`: the most searched places of the last `days` **complete UTC days** (today not included), anonymous counts only; a place is listed after at least 3 searches. The window moves only at midnight UTC, so the answer is the same all day: cached in Redis until midnight (the date is in the key) and sent with the same `Cache-Control` expiry. No scheduled job: a flushed cache recomputes the same list
+- [x] `GET /api/v1/me/stats?days=30&tz=Europe/Prague`: my top places, searches per day (in my time zone, days without searches as 0), my recent searches that found nothing; live, not cached
+- [x] `days` at most 90 (the retention); names in `lang` from `weather.location_names` (a read-only join, documented as the one exception to "only your own tables")
+- [x] Index `(user_id, created_at)` for my statistics; SQL with `GROUP BY`, `date_trunc`, `generate_series`, window functions (`rank()`)
+- [x] Smoke test checks `/stats/popular`; `503 STATS_UNAVAILABLE` when Postgres is down
 
 **CI additions:** none beyond new tests
 

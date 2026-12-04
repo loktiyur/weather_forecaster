@@ -7,7 +7,7 @@ rows; nothing is counted in advance. Rows older than 90 days are deleted (`Stats
 import datetime as dt
 import uuid
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Text, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, Index, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.auth.models import UserRow
@@ -16,7 +16,12 @@ from app.core.db import Base
 
 class SearchEventRow(Base):
     __tablename__ = "search_events"
-    __table_args__ = ({"schema": "stats"},)
+    __table_args__ = (
+        # "My statistics": one user's searches in a time window, without reading anyone else's.
+        # Also used when an account is deleted (ON DELETE SET NULL finds its rows).
+        Index("ix_search_events_user_id_created_at", "user_id", "created_at"),
+        {"schema": "stats"},
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
     # The name as typed; NULL when only an id was given.

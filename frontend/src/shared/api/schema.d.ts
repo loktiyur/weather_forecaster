@@ -192,6 +192,50 @@ export interface paths {
         patch: operations["update_preferences_api_v1_me_preferences_patch"];
         trace?: never;
     };
+    "/api/v1/stats/popular": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The most searched places
+         * @description The places searched most in the last 7 or 30 complete days (UTC), anonymous counts
+         *     only. A place is listed after at least 3 searches.
+         *
+         *     The answer changes once a day, at midnight UTC, and may be reused until then.
+         */
+        get: operations["popular_api_v1_stats_popular_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My search statistics
+         * @description My most searched places, my searches per day (in `tz`, days without searches as 0)
+         *     and my recent searches that found nothing. Up to date: today's searches are included.
+         */
+        get: operations["my_stats_api_v1_me_stats_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -342,6 +386,16 @@ export interface components {
              */
             sunset: string | null;
         };
+        /** DayCount */
+        DayCount: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Searches */
+            searches: number;
+        };
         /** ErrorBody */
         ErrorBody: {
             /**
@@ -482,6 +536,144 @@ export interface components {
              */
             password: string;
         };
+        /** MyStatsResponse */
+        MyStatsResponse: {
+            /**
+             * First Day
+             * Format: date
+             * @description First day counted, in `tz`
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Today, in `tz`
+             */
+            last_day: string;
+            /**
+             * Total
+             * @description All my searches in these days
+             */
+            total: number;
+            /**
+             * Top Places
+             * @description My 5 most searched places
+             */
+            top_places: components["schemas"]["PlaceCount"][];
+            /**
+             * Per Day
+             * @description Every day of the window, days without searches as 0
+             */
+            per_day: components["schemas"]["DayCount"][];
+            /**
+             * Unresolved
+             * @description My 10 most recent names that found nothing (the same name in any case once)
+             */
+            unresolved: components["schemas"]["UnresolvedSearch"][];
+        };
+        /**
+         * PlaceCount
+         * @description A place and how often it was searched. `id` opens exactly this place in the weather
+         *     endpoints (`?id=`).
+         */
+        PlaceCount: {
+            /**
+             * Id
+             * @example 3067696
+             */
+            id: number;
+            /**
+             * Name
+             * @example Prague
+             */
+            name: string;
+            /**
+             * Country
+             * @example Czechia
+             */
+            country?: string | null;
+            /**
+             * Country Code
+             * @example CZ
+             */
+            country_code?: string | null;
+            /**
+             * Region
+             * @example Prague
+             */
+            region?: string | null;
+            /**
+             * Searches
+             * @example 42
+             */
+            searches: number;
+        };
+        /**
+         * PopularDays
+         * @description Two fixed windows: few cache entries per day, and the two choices the page offers.
+         * @enum {integer}
+         */
+        PopularDays: 7 | 30;
+        /** PopularPlace */
+        PopularPlace: {
+            /**
+             * Id
+             * @example 3067696
+             */
+            id: number;
+            /**
+             * Name
+             * @example Prague
+             */
+            name: string;
+            /**
+             * Country
+             * @example Czechia
+             */
+            country?: string | null;
+            /**
+             * Country Code
+             * @example CZ
+             */
+            country_code?: string | null;
+            /**
+             * Region
+             * @example Prague
+             */
+            region?: string | null;
+            /**
+             * Searches
+             * @example 42
+             */
+            searches: number;
+            /**
+             * Rank
+             * @description 1 = most searched; places with as many searches share it
+             */
+            rank: number;
+        };
+        /** PopularResponse */
+        PopularResponse: {
+            /**
+             * First Day
+             * Format: date
+             * @description First day counted (UTC)
+             * @example 2026-11-27
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             * @description Last day counted: yesterday
+             * @example 2026-12-03
+             */
+            last_day: string;
+            /**
+             * Places
+             * @description Places searched at least 3 times in these days, most searched first
+             */
+            places: components["schemas"]["PopularPlace"][];
+        };
         /**
          * Preferences
          * @description What the user chose; `null`: not chosen, the app's default applies.
@@ -552,6 +744,22 @@ export interface components {
          * @enum {string}
          */
         Units: "metric" | "imperial";
+        /** UnresolvedSearch */
+        UnresolvedSearch: {
+            /**
+             * Query
+             * @description The most recent spelling
+             * @example Xqzzv
+             */
+            query: string;
+            /** Searches */
+            searches: number;
+            /**
+             * Last Searched
+             * Format: date-time
+             */
+            last_searched: string;
+        };
         /**
          * UserResponse
          * @description The logged-in user. Never contains the password hash.
@@ -1032,6 +1240,107 @@ export interface operations {
             };
             /** @description Invalid request body */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    popular_api_v1_stats_popular_get: {
+        parameters: {
+            query?: {
+                /** @description The last 7 or 30 complete days (UTC), today not included */
+                days?: components["schemas"]["PopularDays"];
+                /** @description Only places in this country (ISO-3166 alpha-2 code) */
+                country?: string | null;
+                /** @description Language of the place names */
+                lang?: components["schemas"]["Language"];
+                /** @description Maximum number of places */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PopularResponse"];
+                };
+            };
+            /** @description Invalid query parameters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The statistics database is unavailable (`STATS_UNAVAILABLE`) */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    my_stats_api_v1_me_stats_get: {
+        parameters: {
+            query?: {
+                /** @description The last N days, today included (searches are kept 90 days) */
+                days?: number;
+                /** @description IANA time zone the days are counted in */
+                tz?: string;
+                /** @description Language of the place names */
+                lang?: components["schemas"]["Language"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyStatsResponse"];
+                };
+            };
+            /** @description Not logged in, or the login expired (`UNAUTHORIZED`) */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Invalid query parameters */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description The statistics database is unavailable (`STATS_UNAVAILABLE`) */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

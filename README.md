@@ -269,6 +269,8 @@ to Open-Meteo) keep their own text, in the same format and with the same `reques
 | `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | JSON body `{"email", "password"}` (password 8-128 characters); both log in |
 | `POST /api/v1/auth/logout`, `GET /api/v1/me` | the logged-in user with their preferences (`401` without a valid login cookie) |
 | `PATCH /api/v1/me/preferences` | JSON body with any of `units`, `language`; only the fields sent change, `null` removes a choice |
+| `GET /api/v1/stats/popular` | `days` (`7` or `30`, default 7), `country`, `lang`, `limit` (1-20, default 10) |
+| `GET /api/v1/me/stats` | `days` (1-90, default 30), `tz` (e.g. `Europe/Prague`, default `UTC`), `lang`; login required |
 | `GET /health`, `GET /health/ready` | |
 
 ```bash
@@ -320,6 +322,35 @@ curl -b jar $API/me
 
 In production (`APP_ENV=prod`, as in the API image) the API refuses to start without its own
 `JWT_SECRET`; the full profile in `docker-compose.yml` sets one for the local stack.
+
+### Statistics
+
+Every `GET /weather/current` is recorded in `stats.search_events` (one row per search; the
+forecast the page asks for as well is not counted again). Searches are kept for 90 days. Guests
+are recorded anonymously: no IP address, no session.
+
+- **Popular places** (`/stats/popular`, public): the most searched places of the last 7 or 30
+  **complete** days in UTC, today not included. A place is listed after at least 3 searches. The
+  list changes once a day: it is cached in Redis until midnight UTC and sent with
+  `Cache-Control: public, max-age=<seconds until midnight>`.
+- **My statistics** (`/me/stats`, login required): my top places, my searches per day in my
+  time zone (days without searches as 0), and my recent searches that found nothing. Up to date,
+  never cached (`Cache-Control: private, no-store`).
+
+```bash
+API=http://localhost:8000/api/v1
+curl "$API/stats/popular?days=7&country=CZ&lang=uk"
+curl -b jar "$API/me/stats?days=30&tz=Europe/Prague"       # with the jar from "Accounts and login"
+```
+
+Today's searches appear in the popular list only tomorrow. To see them now, move them a day back
+in the dev database and clear the cached list:
+
+```bash
+docker compose exec db psql -U weather -d weather_app \
+  -c "UPDATE stats.search_events SET created_at = created_at - interval '1 day'"
+docker compose exec redis redis-cli FLUSHDB    # Redis is only a cache: everything reloads
+```
 
 ### Stored places
 
@@ -380,6 +411,7 @@ curl "http://localhost:8000/api/v1/weather/forecast?city=Prague&days=40"
 | 404 | `NOT_A_CITY` | The name is a country (`Germany`): there is no single place to show |
 | 404 | `LOCATION_NOT_FOUND` | No populated place has this `id` |
 | 501 | `NOT_SUPPORTED` | The geocoding provider cannot do it: GeoNames (via geopy) has no lookup by `id` |
+| 503 | `STATS_UNAVAILABLE` | Statistics cannot be read: the database is down |
 | 404 / 405 | `NOT_FOUND` / `METHOD_NOT_ALLOWED` | Unknown URL / wrong HTTP method |
 | 422 | `VALIDATION_ERROR` | Invalid query parameters (`details` lists each one), e.g. neither `city` nor `id` |
 | 502 | `UPSTREAM_ERROR` | Open-Meteo / GeoNames returned an error |
