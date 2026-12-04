@@ -4,6 +4,7 @@ The login token is a JWT in an httpOnly cookie: page scripts cannot read it, and
 sends it to the API (same origin) by itself.
 """
 
+import uuid
 from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
@@ -43,17 +44,24 @@ def get_app_settings(request: Request) -> Settings:
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 
 
+def optional_user_id(
+    token: Annotated[str | None, Depends(_cookie)], settings: SettingsDep
+) -> uuid.UUID | None:
+    """The id in a valid login token, None for guests. Read from the token alone, without a
+    database query, so the account may have been deleted since the token was issued."""
+    return read_token(token, settings.jwt_secret) if token else None
+
+
+OptionalUserId = Annotated[uuid.UUID | None, Depends(optional_user_id)]
+
 UserLoader = Callable[[], Awaitable[UserRow | None]]
 
 
-def user_loader(
-    token: Annotated[str | None, Depends(_cookie)], database: DatabaseDep, settings: SettingsDep
-) -> UserLoader:
+def user_loader(user_id: OptionalUserId, database: DatabaseDep) -> UserLoader:
     """Loads the logged-in user only when called: an endpoint that needs the user only in some
     cases (weather without `units`) does not query the database in the others."""
 
     async def load() -> UserRow | None:
-        user_id = read_token(token, settings.jwt_secret) if token else None
         if user_id is None:
             return None  # a guest, or an expired or invalid token: no database query
         async with database.sessions() as session:

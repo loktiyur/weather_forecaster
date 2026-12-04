@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from urllib.parse import urlsplit
 
 import structlog
@@ -10,10 +11,13 @@ from app.core.auth.router import router as auth_router
 from app.core.cache.redis import RedisCache, create_redis_client
 from app.core.config import DEV_JWT_SECRET, Settings, get_settings
 from app.core.db import Database
+from app.core.events import EventBus, LocationSearched
 from app.core.health import router as health_router
 from app.core.http import create_http_client
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.services.stats.repository import SearchEventRepository
+from app.services.stats.service import StatsService
 from app.services.weather import errors as weather_errors
 from app.services.weather.cache_keys import CacheTtls
 from app.services.weather.providers.factory import create_geocoding_client
@@ -25,6 +29,9 @@ from app.services.weather.service import WeatherService
 log = structlog.get_logger(__name__)
 
 API_V1_PREFIX = "/api/v1"
+
+# On shutdown, events still being handled get this long to finish.
+EVENTS_DRAIN_SECONDS = 5
 
 TAGS_METADATA = [
     {"name": "weather", "description": "Current weather and daily forecast for a city."},
@@ -56,6 +63,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         # Not fatal: places are then looked up at the provider only. Readiness reports it.
         log.warning("postgres_unreachable", postgres=_without_credentials(settings.database_url))
 
+    # Statistics hear about searches through events; weather does not know they exist.
+    events: EventBus = app.state.events
+    stats = StatsService(SearchEventRepository(database.sessions))
+    events.subscribe(LocationSearched, stats.record)
+
     async with create_http_client(settings) as http:
         app.state.weather_service = WeatherService(
             geocoding=create_geocoding_client(settings, http),
@@ -64,9 +76,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             ttls=CacheTtls.from_settings(settings),
             locations=LocationRepository(database.sessions),
         )
+        cleanup = asyncio.create_task(stats.run_cleanup())
         try:
             yield
         finally:
+            cleanup.cancel()
+            with suppress(asyncio.CancelledError):
+                await cleanup
+            await events.drain(EVENTS_DRAIN_SECONDS)
             await database.dispose()
             await redis_client.aclose()
 
@@ -93,6 +110,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = settings
+    # With the app, not in the lifespan: it holds no resources, and tests that skip the
+    # lifespan can still publish (to no subscribers) and subscribe their own handlers.
+    app.state.events = EventBus()
 
     errors.register_exception_handlers(app)
     weather_errors.register_exception_handlers(app)

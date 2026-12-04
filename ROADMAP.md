@@ -290,17 +290,40 @@ Branch: `phase-9.3-auth-frontend` · PR title `feat: …` (minor release)
 ---
 
 ## Phase 10 — Statistics service
-Branch: `phase-10-stats`
 
-- [ ] `app/core/events.py`: small in-process publish/subscribe
-- [ ] Weather publishes `LocationSearched` (query, location id, found, user id if logged in); weather does not import stats
-- [ ] `app/services/stats/`: schema `stats`, table `search_events`, written by an event handler without slowing down the request
-- [ ] `GET /api/v1/stats/popular?since=7d&country=CZ`: most searched places (anonymous, aggregated)
-- [ ] `GET /api/v1/me/stats`: my top places, searches per day, my unresolved searches
-- [ ] Indexes for the time-window queries; SQL with `GROUP BY`, `date_trunc`, window functions
-- [ ] Frontend (`features/stats/`): statistics page with charts; "popular" chips on the search page
+Three pull requests, like Phase 9: recording, the statistics API, the frontend. After 10.1 searches are recorded (visible in the database), after 10.2 the statistics can be read through the API, and 10.3 adds the pages.
 
-**CI additions:** import-linter contract "weather must not import stats"
+### 10.1 — Recording searches
+Branch: `phase-10.1-stats-recording` · PR title `feat: …` (minor release)
+
+- [x] `app/core/events.py`: in-process publish/subscribe, no broker. `publish` starts the handlers as background tasks and returns at once; a failing handler is only logged; at most 1000 events wait (more are dropped with a warning); on shutdown running handlers get 5 s to finish
+- [x] `LocationSearched` (query as typed, location id or none if nothing matched, user id if logged in): published by `GET /weather/current` only, so a search (which also asks for the forecast) counts once. A place, a name that matches nothing, a country instead of a city and an unknown id are recorded; a provider failure is not. The user id comes from the login token, without a database query
+- [x] `app/services/stats/`: schema `stats`, table `search_events`, one row per search: `query`, `location_id` (no foreign key: the id stays meaningful even if storing the place failed), `user_id` (`ON DELETE SET NULL`; a token of a deleted account is stored as a guest), `created_at`. Nothing identifies guests: no IP, no session
+- [x] Retention 90 days: a cleanup in the `api` process at startup and then once a day, deleting in batches (`FOR UPDATE SKIP LOCKED`, so several instances never wait for each other); index on `created_at` for it
+- [x] Statistics never break the app: a database failure is logged (`search_event_not_saved`, `search_events_cleanup_failed`) and the request is answered as usual
+
+**CI additions:** import-linter contract "weather and stats never import each other"
+
+### 10.2 — Statistics API
+Branch: `phase-10.2-stats-api` · PR title `feat: …` (minor release)
+
+- [ ] `GET /api/v1/stats/popular?days=7&country=CZ&lang=uk&limit=10`: the most searched places of the last `days` **complete UTC days** (today not included), anonymous counts only; a place is listed after at least 3 searches. The window moves only at midnight UTC, so the answer is the same all day: cached in Redis until midnight (the date is in the key) and sent with the same `Cache-Control` expiry. No scheduled job: a flushed cache recomputes the same list
+- [ ] `GET /api/v1/me/stats?days=30&tz=Europe/Prague`: my top places, searches per day (in my time zone, days without searches as 0), my recent searches that found nothing; live, not cached
+- [ ] `days` at most 90 (the retention); names in `lang` from `weather.location_names` (a read-only join, documented as the one exception to "only your own tables")
+- [ ] Index `(user_id, created_at)` for my statistics; SQL with `GROUP BY`, `date_trunc`, `generate_series`, window functions (`rank()`)
+- [ ] Smoke test checks `/stats/popular`
+
+**CI additions:** none beyond new tests
+
+### 10.3 — Statistics frontend
+Branch: `phase-10.3-stats-frontend` · PR title `feat: …` (minor release)
+
+- [ ] `features/stats/`: "Popular" chips on the search page (hidden while empty), loaded when the page opens and when the language or country changes; no polling
+- [ ] Statistics page (`/stats`, login required) with a searches-per-day chart drawn as plain SVG (no chart library), top places and unresolved searches; "Statistics" in the account menu
+- [ ] Privacy page (footer link) and a line on the account page: what is stored in the browser (login cookie, units and language) and on the server (searches for 90 days, guests anonymously); no cookie banner, as nothing beyond what is strictly necessary or chosen by the user is stored
+- [ ] Texts in all four languages; Vitest tests
+
+**CI additions:** none beyond new tests
 
 ---
 

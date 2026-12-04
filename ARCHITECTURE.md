@@ -221,20 +221,23 @@ Both apps run on the host and reload on save; Docker runs only the infrastructur
 
 ---
 
-## 5. Backend today (after Phase 9.2)
+## 5. Backend today (after Phase 10.1)
 
-The §6 layout with only the parts that exist so far. `core/events.py` and the `trips` and `stats` services are added in the phases that need them (ROADMAP.md).
+The §6 layout with only the parts that exist so far. The `trips` service and the rest of `stats` (its endpoints) are added in the phases that need them (ROADMAP.md).
 
 ```
 app/
 ├── main.py                  # composition root: the lifespan creates the HTTP client, Redis, the
-│                            #   Database and WeatherService; includes the routers
+│                            #   Database, WeatherService and StatsService (subscribed to events,
+│                            #   daily cleanup); includes the routers
 ├── core/                    # infrastructure, no features
 │   ├── auth/                # security.py (Argon2, JWT), models.py (auth.users), service.py
-│   │                        #   (register, log in), router.py (endpoints, CurrentUser, OptionalUser)
+│   │                        #   (register, log in), router.py (endpoints, CurrentUser, OptionalUser,
+│   │                        #   OptionalUserId: the id from the token, no database query)
 │   ├── config.py            # Settings
 │   ├── cache/               # base.py (Cache), redis.py (RedisCache), aside.py (get_or_load)
 │   ├── db.py                # Postgres: Database (engine + sessions), get_session, Base
+│   ├── events.py            # EventBus (in-process publish/subscribe), LocationSearched
 │   ├── http.py              # shared httpx client + get_json (with retries)
 │   ├── errors.py            # the error format, shared exception handlers, error_docs()
 │   ├── exceptions.py        # shared exceptions (upstream failures)
@@ -244,18 +247,22 @@ app/
 │   ├── logging.py           # structlog setup
 │   └── middleware.py        # request id + access log
 └── services/
-    └── weather/
-        ├── router.py        # /weather/*, /locations/*
-        ├── queries.py       # query parameter models
-        ├── dependencies.py  # WeatherServiceDep
-        ├── service.py       # WeatherService: geocode → weather, through the cache and stored places
-        ├── models.py        # SQLAlchemy models: weather.locations, weather.location_names
-        ├── repository.py    # LocationStore interface + LocationRepository (the SQL)
-        ├── cache_keys.py    # key layout and TTLs
-        ├── errors.py        # CityNotFoundError, NotACityError, ... and their HTTP mapping
-        ├── schemas.py       # Location and weather models: the API contract
-        ├── weather_codes.py # WMO codes in four languages
-        └── providers/       # Open-Meteo and GeoNames clients
+    ├── weather/
+    │   ├── router.py        # /weather/*, /locations/*
+    │   ├── queries.py       # query parameter models
+    │   ├── dependencies.py  # WeatherServiceDep
+    │   ├── service.py       # WeatherService: geocode → weather, through the cache and stored places
+    │   ├── models.py        # SQLAlchemy models: weather.locations, weather.location_names
+    │   ├── repository.py    # LocationStore interface + LocationRepository (the SQL)
+    │   ├── cache_keys.py    # key layout and TTLs
+    │   ├── errors.py        # CityNotFoundError, NotACityError, ... and their HTTP mapping
+    │   ├── schemas.py       # Location and weather models: the API contract
+    │   ├── weather_codes.py # WMO codes in four languages
+    │   └── providers/       # Open-Meteo and GeoNames clients
+    └── stats/
+        ├── models.py        # SQLAlchemy model: stats.search_events
+        ├── repository.py    # SearchEventRepository: insert, delete in batches
+        └── service.py       # StatsService: the LocationSearched handler + 90-day cleanup
 ```
 
 | Layer | Knows about | Does **not** know about |
@@ -269,6 +276,8 @@ app/
 Every dependency (HTTP client, Redis, settings, the service) is created once in the FastAPI **lifespan** and injected with `Depends(...)`, so tests can replace any of them. `WeatherService` depends on interfaces (`GeocodingClient`, `WeatherClient`, `Cache`, `LocationStore`), not on concrete classes.
 
 A lookup by id goes Redis → `weather.locations` → provider, and every place the provider returns is upserted into the table. Like the cache, the table is optional at runtime: a database error is logged (`location_store_unavailable`) and the provider answers.
+
+Every `GET /weather/current` publishes a `LocationSearched` event (the forecast the search page asks for as well is not counted again). `StatsService.record` writes it to `stats.search_events` in the background; the response does not wait, and a database error is only logged (`search_event_not_saved`). A cleanup at startup and then once a day deletes searches older than 90 days.
 
 Until Phase 7 the code was grouped by kind (`api/`, `clients/`, `cache/`, `schemas/`); the move changed no behaviour, and the OpenAPI schema stayed byte-for-byte the same.
 
@@ -292,7 +301,7 @@ app/
 │   ├── exceptions.py        # shared exceptions (upstream failures)
 │   ├── health.py            # /health, /health/ready
 │   ├── logging.py · middleware.py   # structlog setup; request id + access log
-│   ├── events.py            # tiny in-process publish/subscribe
+│   ├── events.py            # in-process publish/subscribe (no broker)
 │   └── auth/                # users, register/login, JWT cookie, current_user dependency
 │
 └── services/
@@ -317,7 +326,7 @@ app/
     └── stats/               # 3. statistics
         ├── router.py        #    /stats/popular, /me/stats
         ├── service.py       #    StatsService + event handler
-        ├── repository.py    #    SQL: search_events (GROUP BY, time windows)
+        ├── repository.py    #    SQL: search_events (GROUP BY, time windows, 90-day cleanup)
         ├── models.py
         └── schemas.py
 ```
@@ -356,7 +365,7 @@ flowchart TD
 
 1. **Services may use `core`; `core` never imports a service.**
 2. **`trips` may call `weather`** through `WeatherService`. The trip builder cannot work without weather, so a direct dependency is honest.
-3. **`weather` never imports `trips` or `stats`.** It tells the world about searches with an **event**; whoever is interested subscribes.
+3. **`weather` never imports `trips` or `stats`, and `stats` never imports `weather`.** Weather tells the world about searches with an **event**; whoever is interested subscribes.
 4. **`stats` is called by nobody.** It listens to events and answers its own endpoints.
 5. **Services call each other only through the other service's `service.py`**, never its repository or tables.
 6. **Only `core/cache/redis.py` imports `redis`.** Services depend on the `Cache` interface and `get_or_load()`, never on Redis.
@@ -368,10 +377,12 @@ These rules are import-linter contracts in `pyproject.toml`, checked by the `Arc
 | From → to | How | Why |
 |-----------|-----|-----|
 | trips → weather | Direct call: `await weather_service.get_forecast(...)` | Trips needs the result to answer the request |
-| weather → stats | Event: `await events.publish(LocationSearched(...))` | Weather must keep working if stats is slow, broken or switched off |
+| weather → stats | Event: `events.publish(LocationSearched(...))`, not awaited | Weather must keep working if stats is slow, broken or switched off |
 | any service → auth | Dependency: `user: CurrentUser` in the route | Standard FastAPI security dependency |
 
-The event bus is in-process (a dictionary of handlers). If messaging between processes is ever needed (e.g. weather alerts), `publish` is the single place where **RabbitMQ** would plug in.
+The event bus is in-process, with no broker: a dictionary of event type → handlers. `publish` starts each handler as a background task and returns at once; a failing handler is only logged. At most 1000 events wait (more are dropped with a warning, so a slow database cannot eat the API's memory), and on shutdown running handlers get 5 seconds to finish. Events live in memory only, so a crash can lose a few searches, which is acceptable for statistics.
+
+A broker (RabbitMQ) pays off when events must not be lost or a consumer runs in another process, e.g. a weather alerts worker (§15). Redis Streams are not an option with this setup: our Redis is a disposable cache that evicts keys under memory pressure. Services only call `publish` and `subscribe`, so switching changes `core/events.py` alone.
 
 **The UI talks only to the REST API**, never to a service. It does not know the backend is split into `core` and services, so code can move between them without the frontend noticing, as long as the API stays the same (the generated types and their CI check guard that). One page may use endpoints of several services, but the backend does the coordination: a trip forecast is one call, and `trips` asks `weather` for each stop. Details in §9.1.
 
@@ -429,8 +440,6 @@ sequenceDiagram
     participant T as TripService
     participant DB as PostgreSQL
     participant W as WeatherService
-    participant E as core/events
-    participant St as stats
 
     U->>A: GET /api/v1/me/trips/7/forecast (cookie)
     A-->>T: current user
@@ -439,8 +448,6 @@ sequenceDiagram
     par for each stop, concurrently
         T->>W: get_forecast(location, dates)
         W->>W: Redis cache → Open-Meteo on a miss
-        W-)E: publish LocationSearched
-        E-)St: save search_event
     end
     T-->>U: each stop with the weather for its own dates
 ```
@@ -490,7 +497,7 @@ erDiagram
     WEATHER_LOCATIONS ||--|{ WEATHER_LOCATION_NAMES : "named in"
     WEATHER_LOCATIONS ||--o{ WEATHER_FAVOURITE_PLACES : ""
     WEATHER_LOCATIONS ||--o{ TRIPS_TRIP_STOPS : ""
-    WEATHER_LOCATIONS |o--o{ STATS_SEARCH_EVENTS : ""
+    WEATHER_LOCATIONS |o..o{ STATS_SEARCH_EVENTS : "id, no FK"
 
     AUTH_USERS {
         uuid id PK
@@ -537,12 +544,10 @@ erDiagram
     }
     STATS_SEARCH_EVENTS {
         bigint id PK
-        text query
-        bigint location_id FK "null if not found"
-        uuid user_id FK "null if anonymous"
-        text endpoint
-        bool found
-        timestamptz created_at
+        text query "as typed; null if only an id was given"
+        bigint location_id "GeoNames id; null if not found"
+        uuid user_id FK "null for guests (SET NULL)"
+        timestamptz created_at "indexed; deleted after 90 days"
     }
 ```
 
@@ -579,7 +584,8 @@ Together they mean a trip read in `stop_order` is always a valid itinerary, whic
 | Places | Stored once in `weather.locations`, keyed by the GeoNames id, upserted from geocoding results | Stable ids for REST resources (`/locations/{id}`), and trips, saved places and statistics all reference the same row. Both providers return GeoNames ids, so no separate provider id is needed |
 | Place names | `weather.location_names`, one row per place and language | Names differ per language (Kyiv / Київ). A place is the same in every language, so the coordinates stay in one row that everything references; a language not stored yet is fetched once and added |
 | Trip stops | Required dates; `stop_order` with `UNIQUE(trip_id, stop_order)`; stays may share only a boundary day | See "Trip stops" below |
-| Search events | Written by an event handler, aggregated with SQL | Weather stays independent of statistics; statistics are flexible queries (time windows, per country) over raw events |
+| Search events | One row per search, written by an event handler, aggregated with SQL; kept 90 days (daily cleanup in batches); `location_id` without a foreign key | Weather stays independent of statistics; statistics are flexible queries (time windows, per country) over raw events. What people typed is personal and no statistic looks further back than 90 days. A failed place upsert must not lose the search, and the GeoNames id is meaningful on its own |
+| Popular places | Complete UTC days (`days=7`: the 7 days before today), cached until midnight UTC, at least 3 searches per place | The list changes once a day and is the same for everyone all day; no scheduled job: recomputing gives the same answer. The threshold keeps single searches out of a public list |
 
 ---
 
@@ -690,7 +696,7 @@ Base path `/api/v1`. Interactive docs at `/docs` (Swagger) and `/redoc`.
 | core/auth | `POST /auth/register` · `POST /auth/login` · `POST /auth/logout` · `GET /me` · `PATCH /me/preferences` |
 | weather | `GET/POST /me/places` · `PATCH/DELETE /me/places/{location_id}` · `GET /me/dashboard` |
 | trips | `GET/POST /me/trips` · `GET/PATCH/DELETE /me/trips/{id}` · `POST/PATCH/DELETE /me/trips/{id}/stops…` · `GET /me/trips/{id}/forecast` |
-| stats | `GET /stats/popular?since=7d&country=CZ` · `GET /me/stats` |
+| stats | `GET /stats/popular?days=7&country=CZ` · `GET /me/stats?days=30&tz=Europe/Prague` |
 
 `/me/...` endpoints require login (`401` otherwise) and only ever return the caller's own data (`404` for someone else's trip, so ids of other users' trips are not revealed).
 
