@@ -16,7 +16,9 @@ from app.core.health import router as health_router
 from app.core.http import create_http_client
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextMiddleware
+from app.services.stats import errors as stats_errors
 from app.services.stats.repository import SearchEventRepository
+from app.services.stats.router import router as stats_router
 from app.services.stats.service import StatsService
 from app.services.weather import errors as weather_errors
 from app.services.weather.cache_keys import CacheTtls
@@ -37,6 +39,7 @@ TAGS_METADATA = [
     {"name": "weather", "description": "Current weather and daily forecast for a city."},
     {"name": "locations", "description": "Resolve and disambiguate place names."},
     {"name": "auth", "description": "Accounts and login (a cookie)."},
+    {"name": "stats", "description": "Popular places and my own search statistics."},
     {"name": "health", "description": "Service status checks."},
 ]
 
@@ -65,7 +68,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     # Statistics hear about searches through events; weather does not know they exist.
     events: EventBus = app.state.events
-    stats = StatsService(SearchEventRepository(database.sessions))
+    stats = StatsService(SearchEventRepository(database.sessions), cache=cache)
+    app.state.stats_service = stats
     events.subscribe(LocationSearched, stats.record)
 
     async with create_http_client(settings) as http:
@@ -116,11 +120,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     errors.register_exception_handlers(app)
     weather_errors.register_exception_handlers(app)
+    stats_errors.register_exception_handlers(app)
     app.add_middleware(RequestContextMiddleware)
 
     api_v1 = APIRouter(prefix=API_V1_PREFIX)
     api_v1.include_router(weather_router)
     api_v1.include_router(auth_router)
+    api_v1.include_router(stats_router)
     app.include_router(api_v1)
     app.include_router(health_router)
     return app

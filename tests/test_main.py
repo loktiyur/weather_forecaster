@@ -45,7 +45,11 @@ async def test_lifespan_wires_the_real_service(
             async with AsyncClient(transport=transport, base_url="http://test") as client:
                 response = await client.get("/api/v1/weather/current", params={"city": "Prague"})
                 ready = await client.get("/health/ready")
+                popular = await client.get("/api/v1/stats/popular")
             assert response.status_code == 200
+            # The stats service the lifespan created reads Postgres, which is unreachable here.
+            assert popular.status_code == 503
+            assert popular.json()["error"]["code"] == "STATS_UNAVAILABLE"
             assert response.json()["cached"] is False
             # Readiness asks the cache and the database the lifespan created; both are unreachable.
             assert ready.json() == {

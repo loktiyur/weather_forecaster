@@ -845,6 +845,207 @@
         ]
       }
     },
+    "/api/v1/stats/popular": {
+      "get": {
+        "tags": [
+          "stats"
+        ],
+        "summary": "The most searched places",
+        "description": "The places searched most in the last 7 or 30 complete days (UTC), anonymous counts\nonly. A place is listed after at least 3 searches.\n\nThe answer changes once a day, at midnight UTC, and may be reused until then.",
+        "operationId": "popular_api_v1_stats_popular_get",
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/PopularDays",
+              "description": "The last 7 or 30 complete days (UTC), today not included",
+              "default": 7
+            },
+            "description": "The last 7 or 30 complete days (UTC), today not included"
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Za-z]{2}$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only places in this country (ISO-3166 alpha-2 code)",
+              "examples": [
+                "CZ"
+              ],
+              "title": "Country"
+            },
+            "description": "Only places in this country (ISO-3166 alpha-2 code)"
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Language",
+              "description": "Language of the place names",
+              "default": "en"
+            },
+            "description": "Language of the place names"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20,
+              "minimum": 1,
+              "description": "Maximum number of places",
+              "default": 10,
+              "title": "Limit"
+            },
+            "description": "Maximum number of places"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PopularResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The statistics database is unavailable (`STATS_UNAVAILABLE`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/stats": {
+      "get": {
+        "tags": [
+          "stats"
+        ],
+        "summary": "My search statistics",
+        "description": "My most searched places, my searches per day (in `tz`, days without searches as 0)\nand my recent searches that found nothing. Up to date: today's searches are included.",
+        "operationId": "my_stats_api_v1_me_stats_get",
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "description": "The last N days, today included (searches are kept 90 days)",
+              "default": 30,
+              "title": "Days"
+            },
+            "description": "The last N days, today included (searches are kept 90 days)"
+          },
+          {
+            "name": "tz",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "IANA time zone the days are counted in",
+              "examples": [
+                "Europe/Prague"
+              ],
+              "default": "UTC",
+              "title": "Tz"
+            },
+            "description": "IANA time zone the days are counted in"
+          },
+          {
+            "name": "lang",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Language",
+              "description": "Language of the place names",
+              "default": "en"
+            },
+            "description": "Language of the place names"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyStatsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not logged in, or the login expired (`UNAUTHORIZED`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query parameters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The statistics database is unavailable (`STATS_UNAVAILABLE`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [
@@ -1128,6 +1329,25 @@
           "sunset"
         ],
         "title": "DailyForecastDay"
+      },
+      "DayCount": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "searches": {
+            "type": "integer",
+            "title": "Searches"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "searches"
+        ],
+        "title": "DayCount"
       },
       "ErrorBody": {
         "properties": {
@@ -1424,6 +1644,262 @@
         ],
         "title": "LoginRequest"
       },
+      "MyStatsResponse": {
+        "properties": {
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day",
+            "description": "First day counted, in `tz`"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day",
+            "description": "Today, in `tz`"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "description": "All my searches in these days"
+          },
+          "top_places": {
+            "items": {
+              "$ref": "#/components/schemas/PlaceCount"
+            },
+            "type": "array",
+            "title": "Top Places",
+            "description": "My 5 most searched places"
+          },
+          "per_day": {
+            "items": {
+              "$ref": "#/components/schemas/DayCount"
+            },
+            "type": "array",
+            "title": "Per Day",
+            "description": "Every day of the window, days without searches as 0"
+          },
+          "unresolved": {
+            "items": {
+              "$ref": "#/components/schemas/UnresolvedSearch"
+            },
+            "type": "array",
+            "title": "Unresolved",
+            "description": "My 10 most recent names that found nothing (the same name in any case once)"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_day",
+          "last_day",
+          "total",
+          "top_places",
+          "per_day",
+          "unresolved"
+        ],
+        "title": "MyStatsResponse"
+      },
+      "PlaceCount": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [
+              3067696
+            ]
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "examples": [
+              "Prague"
+            ]
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country",
+            "examples": [
+              "Czechia"
+            ]
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code",
+            "examples": [
+              "CZ"
+            ]
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region",
+            "examples": [
+              "Prague"
+            ]
+          },
+          "searches": {
+            "type": "integer",
+            "title": "Searches",
+            "examples": [
+              42
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "searches"
+        ],
+        "title": "PlaceCount",
+        "description": "A place and how often it was searched. `id` opens exactly this place in the weather\nendpoints (`?id=`)."
+      },
+      "PopularDays": {
+        "type": "integer",
+        "enum": [
+          7,
+          30
+        ],
+        "title": "PopularDays",
+        "description": "Two fixed windows: few cache entries per day, and the two choices the page offers."
+      },
+      "PopularPlace": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id",
+            "examples": [
+              3067696
+            ]
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "examples": [
+              "Prague"
+            ]
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country",
+            "examples": [
+              "Czechia"
+            ]
+          },
+          "country_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country Code",
+            "examples": [
+              "CZ"
+            ]
+          },
+          "region": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region",
+            "examples": [
+              "Prague"
+            ]
+          },
+          "searches": {
+            "type": "integer",
+            "title": "Searches",
+            "examples": [
+              42
+            ]
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank",
+            "description": "1 = most searched; places with as many searches share it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "searches",
+          "rank"
+        ],
+        "title": "PopularPlace"
+      },
+      "PopularResponse": {
+        "properties": {
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day",
+            "description": "First day counted (UTC)",
+            "examples": [
+              "2026-11-27"
+            ]
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day",
+            "description": "Last day counted: yesterday",
+            "examples": [
+              "2026-12-03"
+            ]
+          },
+          "places": {
+            "items": {
+              "$ref": "#/components/schemas/PopularPlace"
+            },
+            "type": "array",
+            "title": "Places",
+            "description": "Places searched at least 3 times in these days, most searched first"
+          }
+        },
+        "type": "object",
+        "required": [
+          "first_day",
+          "last_day",
+          "places"
+        ],
+        "title": "PopularResponse"
+      },
       "Preferences": {
         "properties": {
           "units": {
@@ -1572,6 +2048,34 @@
         ],
         "title": "Units"
       },
+      "UnresolvedSearch": {
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "The most recent spelling",
+            "examples": [
+              "Xqzzv"
+            ]
+          },
+          "searches": {
+            "type": "integer",
+            "title": "Searches"
+          },
+          "last_searched": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Searched"
+          }
+        },
+        "type": "object",
+        "required": [
+          "query",
+          "searches",
+          "last_searched"
+        ],
+        "title": "UnresolvedSearch"
+      },
       "UserResponse": {
         "properties": {
           "id": {
@@ -1626,6 +2130,10 @@
     {
       "name": "auth",
       "description": "Accounts and login (a cookie)."
+    },
+    {
+      "name": "stats",
+      "description": "Popular places and my own search statistics."
     },
     {
       "name": "health",

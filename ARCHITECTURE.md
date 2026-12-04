@@ -221,9 +221,9 @@ Both apps run on the host and reload on save; Docker runs only the infrastructur
 
 ---
 
-## 5. Backend today (after Phase 10.1)
+## 5. Backend today (after Phase 10.2)
 
-The §6 layout with only the parts that exist so far. The `trips` service and the rest of `stats` (its endpoints) are added in the phases that need them (ROADMAP.md).
+The §6 layout with only the parts that exist so far. The `trips` service is added in Phase 11 (ROADMAP.md).
 
 ```
 app/
@@ -260,9 +260,16 @@ app/
     │   ├── weather_codes.py # WMO codes in four languages
     │   └── providers/       # Open-Meteo and GeoNames clients
     └── stats/
+        ├── router.py        # /stats/popular, /me/stats
+        ├── queries.py       # query parameter models
+        ├── dependencies.py  # StatsServiceDep
+        ├── service.py       # StatsService: the LocationSearched handler, 90-day cleanup, the
+        │                    #   time windows, popular places cached until midnight UTC
         ├── models.py        # SQLAlchemy model: stats.search_events
-        ├── repository.py    # SearchEventRepository: insert, delete in batches
-        └── service.py       # StatsService: the LocationSearched handler + 90-day cleanup
+        ├── repository.py    # SearchEventRepository: insert, delete in batches, the statistics SQL
+        ├── cache_keys.py    # stats:popular:{date}:... and the TTL until midnight
+        ├── errors.py        # StatsUnavailableError → 503
+        └── schemas.py       # response models: the API contract
 ```
 
 | Layer | Knows about | Does **not** know about |
@@ -278,6 +285,8 @@ Every dependency (HTTP client, Redis, settings, the service) is created once in 
 A lookup by id goes Redis → `weather.locations` → provider, and every place the provider returns is upserted into the table. Like the cache, the table is optional at runtime: a database error is logged (`location_store_unavailable`) and the provider answers.
 
 Every `GET /weather/current` publishes a `LocationSearched` event (the forecast the search page asks for as well is not counted again). `StatsService.record` writes it to `stats.search_events` in the background; the response does not wait, and a database error is only logged (`search_event_not_saved`). A cleanup at startup and then once a day deletes searches older than 90 days.
+
+`GET /stats/popular` counts the last 7 or 30 complete UTC days and is cached in Redis until midnight UTC; `GET /me/stats` counts the caller's own searches in their time zone, live. Both read place names from the weather service's tables (read-only, §8.3). When Postgres is down they answer `503 STATS_UNAVAILABLE`.
 
 Until Phase 7 the code was grouped by kind (`api/`, `clients/`, `cache/`, `schemas/`); the move changed no behaviour, and the OpenAPI schema stayed byte-for-byte the same.
 
@@ -585,7 +594,9 @@ Together they mean a trip read in `stop_order` is always a valid itinerary, whic
 | Place names | `weather.location_names`, one row per place and language | Names differ per language (Kyiv / Київ). A place is the same in every language, so the coordinates stay in one row that everything references; a language not stored yet is fetched once and added |
 | Trip stops | Required dates; `stop_order` with `UNIQUE(trip_id, stop_order)`; stays may share only a boundary day | See "Trip stops" below |
 | Search events | One row per search, written by an event handler, aggregated with SQL; kept 90 days (daily cleanup in batches); `location_id` without a foreign key | Weather stays independent of statistics; statistics are flexible queries (time windows, per country) over raw events. What people typed is personal and no statistic looks further back than 90 days. A failed place upsert must not lose the search, and the GeoNames id is meaningful on its own |
-| Popular places | Complete UTC days (`days=7`: the 7 days before today), cached until midnight UTC, at least 3 searches per place | The list changes once a day and is the same for everyone all day; no scheduled job: recomputing gives the same answer. The threshold keeps single searches out of a public list |
+| Popular places | Complete UTC days (`days=7`: the 7 days before today), cached until midnight UTC, at least 3 searches per place; ties ranked equally (`rank()`), listed by id | The list changes once a day and is the same for everyone all day; no scheduled job: recomputing gives the same answer. The threshold keeps single searches out of a public list |
+| Names in statistics | The stats queries join `weather.locations` and `weather.location_names` read-only, in plain SQL; the name in `lang`, else English, else any stored language | The one exception to "a service touches only its own tables": one query gives names, countries and the `country=` filter, instead of one request per place. No weather code is imported (the import contract holds); the integration tests run the queries against the real tables, so a renamed column fails them |
+| My statistics | Counted in the caller's time zone (`tz`), today included, not cached; index `(user_id, created_at)` | A search shows up at once and on the right day of the user's own calendar |
 
 ---
 
@@ -763,6 +774,7 @@ Validation errors also list every invalid field:
 | The provider cannot do it (GeoNames: lookup by `id`) | `NotSupportedError` | `501` (`NOT_SUPPORTED`) |
 | Upstream 4xx/5xx or bad JSON | `UpstreamServiceError` (detail logged, generic message returned) | `502` |
 | Upstream timeout | `UpstreamTimeoutError` | `504` |
+| Statistics database down | `StatsUnavailableError` | `503` (`STATS_UNAVAILABLE`) |
 | Not logged in (v2.0) | — | `401` |
 | Constraint violated, e.g. overlapping stops (v2.0) | `ConflictError` | `409` |
 | Redis down | logged, request continues without cache | `200` |

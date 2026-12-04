@@ -55,6 +55,10 @@ else
     exit 1
 fi
 
+step "Statistics: popular places come from Postgres (the stats tables exist)"
+popular=$("${CURL[@]}" "$BASE_URL/api/v1/stats/popular?days=7")
+json_check 'isinstance(d["places"], list) and "first_day" in d' <<< "$popular" && echo "ok"
+
 step "Errors use the unified format"
 status=$(curl --silent --output "$ERROR_BODY" --write-out '%{http_code}' \
     "$BASE_URL/api/v1/weather/forecast?city=Prague&days=40")
