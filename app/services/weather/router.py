@@ -1,12 +1,18 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Path, Query, Response
+from fastapi import APIRouter, Depends, Path, Query, Response
 
-from app.core.auth.router import UserLoader, UserLoaderDep
+from app.core.auth.router import OptionalUserId, UserLoader, UserLoaderDep
 from app.core.auth.schemas import Preferences
+from app.core.events import EventBus, LocationSearched, get_events
 from app.core.units import Units
 from app.services.weather.dependencies import WeatherServiceDep
-from app.services.weather.errors import error_docs
+from app.services.weather.errors import (
+    CityNotFoundError,
+    LocationNotFoundError,
+    NotACityError,
+    error_docs,
+)
 from app.services.weather.queries import (
     ForecastQuery,
     LocationQuery,
@@ -19,6 +25,8 @@ from app.services.weather.schemas import (
     Location,
     LocationSearchResponse,
 )
+
+EventsDep = Annotated[EventBus, Depends(get_events)]
 
 weather = APIRouter(prefix="/weather", tags=["weather"])
 locations = APIRouter(prefix="/locations", tags=["locations"])
@@ -56,6 +64,8 @@ async def get_current_weather(
     query: Annotated[WeatherQuery, Query()],
     service: WeatherServiceDep,
     load_user: UserLoaderDep,
+    user_id: OptionalUserId,
+    events: EventsDep,
     response: Response,
 ) -> CurrentWeatherResponse:
     """Resolves the city name to a place and returns its current weather.
@@ -65,14 +75,22 @@ async def get_current_weather(
     several same-name places; `id` (from `/locations/search`) selects exactly one.
     """
     units, personal = await resolve_units(query.units, load_user)
-    result = await service.get_current(
-        query.city,
-        location_id=query.id,
-        country_code=query.country,
-        region=query.region,
-        language=query.lang,
-        units=units,
-    )
+    # One search is one request here: the search page asks for the forecast too, which is not
+    # counted again. Statistics hear about it through an event, without the answer waiting.
+    try:
+        result = await service.get_current(
+            query.city,
+            location_id=query.id,
+            country_code=query.country,
+            region=query.region,
+            language=query.lang,
+            units=units,
+        )
+    except (CityNotFoundError, NotACityError, LocationNotFoundError):
+        events.publish(LocationSearched(query.city, location_id=None, user_id=user_id))
+        raise
+    if result.location.id is not None:  # a place without an id cannot be counted
+        events.publish(LocationSearched(query.city, result.location.id, user_id))
     response.headers["Cache-Control"] = cache_control(service.ttls.current, personal=personal)
     return result
 

@@ -97,6 +97,11 @@ source_modules = ["app"]
 forbidden_modules = ["jwt", "pwdlib"]
 ignore_imports = ["app.core.auth.security -> jwt", "app.core.auth.security -> pwdlib"]
 
+[[tool.importlinter.contracts]]
+name = "weather and stats never import each other (events connect them)"
+type = "independence"
+modules = ["app.services.weather", "app.services.stats"]
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]

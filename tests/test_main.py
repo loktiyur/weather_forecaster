@@ -57,6 +57,9 @@ async def test_lifespan_wires_the_real_service(
     assert redis_warning["redis"] == "redis://localhost:1/0"
     [postgres_warning] = [line for line in lines() if line["event"] == "postgres_unreachable"]
     assert postgres_warning["postgres"] == "postgresql+asyncpg://localhost:1/weather_app"
+    # The search reached the stats handler, which could not save it (and finished before the
+    # shutdown, which waits for running handlers).
+    assert [line for line in lines() if line["event"] == "search_event_not_saved"]
     # The shared HTTP client is closed on shutdown.
     assert service._weather._http.is_closed  # type: ignore[attr-defined]
 
